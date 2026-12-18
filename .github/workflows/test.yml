@@ -1,0 +1,33 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # a debug build, a release build, and a debug build with AddressSanitizer and UndefinedBehaviorSanitizer
+        include:
+          - build_type: Debug
+            sanitize: "OFF"
+          - build_type: Release
+            sanitize: "OFF"
+          - build_type: Debug
+            sanitize: "ON"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # the tests run the TypeScript client's fake redu API, which needs Node.js 22.6 or later
+          node-version: 24
+      - run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DREDU_SANITIZE=${{ matrix.sanitize }} -DREDU_BUILD_SHARED=${{ matrix.sanitize == 'ON' && 'OFF' || 'ON' }} -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+      - run: cmake --build build -j 2
+      # every test against the fake, the README's examples and the repository's rules
+      - run: ctest --test-dir build --output-on-failure
